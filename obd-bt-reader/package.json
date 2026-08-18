@@ -1,0 +1,16 @@
+{
+  "name": "obd-bt-reader",
+  "version": "1.0.0",
+  "description": "Чтение кодов ошибок (DTC) автомобиля через ELM327 Bluetooth OBD-II адаптер",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "serialport": "^12.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
