@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Симулятор video-dwnld · оффлайн-стенд для ТЗ</title>
+<style>
+/* Никаких внешних шрифтов и CDN: файл работает без интернета (открывается двойным кликом). */
+:root{
+  --bg:#0a0a0f;--surface:#111118;--border:#1e1e2e;--accent:#00e5ff;--text:#e2e8f0;
+  --muted:#64748b;--success:#22d3a0;--error:#ff4d6d;--warn:#f59e0b;--violet:#7c3aed;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  --sans:"Avenir Next","Helvetica Neue",Inter,system-ui,-apple-system,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);overflow:hidden}
+button,input,select,textarea{font-family:inherit}
+
+/* ── Каркас ─────────────────────────────────────────────── */
+.app{display:grid;grid-template-rows:48px 1fr;height:100vh}
+.topbar{display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--border);background:var(--surface)}
+.logo{font-weight:800;letter-spacing:-.02em;font-size:14px}
+.logo span{color:var(--accent)}
+.top-hint{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.main{display:grid;grid-template-columns:1fr 420px;min-height:0}
+.stage{overflow:auto;position:relative;padding:18px 18px 40px}
+.stage::before{content:'';position:fixed;inset:48px 420px 0 0;background:
+  radial-gradient(ellipse 60% 50% at 20% 20%,rgba(0,229,255,.07) 0%,transparent 70%),
+  radial-gradient(ellipse 50% 60% at 80% 80%,rgba(124,58,237,.08) 0%,transparent 70%);
+  pointer-events:none}
+.panel{border-left:1px solid var(--border);background:#0c0c13;display:flex;flex-direction:column;min-height:0}
+
+/* ── Общие элементы ─────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--accent);color:#000;
+  font-weight:700;font-size:12px;padding:9px 14px;border:none;border-radius:9px;cursor:pointer;transition:.15s;white-space:nowrap}
+.btn:hover{filter:brightness(1.15)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-outline{background:transparent;color:var(--accent);border:1px solid rgba(0,229,255,.3)}
+.btn-outline:hover{background:rgba(0,229,255,.08)}
+.btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--border)}
+.btn-ghost:hover{color:var(--text);border-color:var(--muted)}
+.btn-sm{padding:5px 10px;font-size:11px;border-radius:7px}
+select,input[type=text],textarea{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:9px;
+  color:var(--text);font-family:var(--mono);font-size:12px;padding:9px 11px;outline:none;transition:border-color .15s;width:100%}
+select:focus,input:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,229,255,.1)}
+.lbl{font-size:10px;font-family:var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:6px}
+.tabs{display:flex;gap:6px}
+.tab{padding:6px 12px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid var(--border);
+  background:transparent;color:var(--muted)}
+.tab.active{color:var(--accent);border-color:rgba(0,229,255,.35);background:rgba(0,229,255,.08)}
+
+/* ── Панель сценариев над макетом ───────────────────────── */
+.scenario-bar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;padding:12px 14px;margin-bottom:16px;position:relative;z-index:2}
+.scenario-bar .f{min-width:220px}
+.scenario-desc{flex:1 1 100%;font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.6}
+
+/* ── Макет приложения (копия боевого дизайна) ───────────── */
+.screen{position:relative;z-index:1;max-width:640px;margin:0 auto}
+.screen header{margin-bottom:28px;text-align:center}
+.badge{display:inline-flex;align-items:center;gap:6px;background:rgba(0,229,255,.08);border:1px solid rgba(0,229,255,.2);
+  color:var(--accent);font-family:var(--mono);font-size:11px;padding:4px 12px;border-radius:999px;letter-spacing:.08em;margin-bottom:16px}
+.badge::before{content:'';width:6px;height:6px;background:var(--accent);border-radius:50%;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+h1{font-size:clamp(24px,4vw,36px);font-weight:800;line-height:1.1;letter-spacing:-.03em;margin-bottom:8px}
+h1 em{color:var(--accent);font-style:normal}
+.subtitle{color:var(--muted);font-size:12px;font-family:var(--mono)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px;margin-bottom:14px;position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,229,255,.3),transparent)}
+.url-row{display:flex;gap:10px}
+.platforms{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.platform{background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:7px;padding:3px 8px;font-size:10px;font-family:var(--mono);color:var(--muted);cursor:pointer}
+.platform:hover{border-color:var(--accent);color:var(--accent)}
+.section-title{font-size:12px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.section-title::after{content:'';flex:1;height:1px;background:var(--border)}
+.warn-box{background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:10px;padding:12px 14px;
+  font-size:11px;font-family:var(--mono);color:rgba(245,158,11,.9);line-height:1.7}
+.log-area{background:#060608;border:1px solid var(--border);border-radius:10px;padding:14px;font-family:var(--mono);
+  font-size:11px;line-height:1.8;min-height:90px;max-height:190px;overflow-y:auto}
+.log-line.ok{color:var(--success)}.log-line.err{color:var(--error)}.log-line.info{color:var(--accent)}
+.log-line.muted{color:var(--muted)}.log-line.warn{color:var(--warn)}
+.progress-wrap{margin-top:12px;display:none}
+.progress-wrap.visible{display:block}
+.progress-label{display:flex;justify-content:space-between;font-size:11px;font-family:var(--mono);color:var(--muted);margin-bottom:5px}
+.progress-bar{height:4px;background:var(--border);border-radius:999px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--violet));border-radius:999px;width:0%;transition:width .3s}
+.result-links{margin-top:12px;display:none}
+.result-links.visible{display:block}
+.dl-item{display:flex;align-items:center;justify-content:space-between;background:rgba(34,211,160,.06);
+  border:1px solid rgba(34,211,160,.2);border-radius:10px;padding:10px 14px;margin-bottom:8px}
+.dl-item-name{font-family:var(--mono);font-size:11px;color:var(--success);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:10px}
+.formats-wrap{margin-top:14px;display:none}
+.formats-wrap.visible{display:block}
+.video-title{font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:10px;padding:8px 12px;
+  background:rgba(0,229,255,.05);border-radius:8px;border:1px solid rgba(0,229,255,.1)}
+.formats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.fmt-btn{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:10px 12px;cursor:pointer;transition:.15s;text-align:left}
+.fmt-btn:hover{border-color:var(--accent);background:rgba(0,229,255,.05)}
+.fmt-btn.selected{border-color:var(--accent);background:rgba(0,229,255,.1)}
+.fmt-res{font-weight:700;font-size:14px}
+.fmt-ext,.fmt-size{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px}
+.fmt-size{color:var(--success)}
+.err-box{background:rgba(255,77,109,.07);border:1px solid rgba(255,77,109,.25);border-radius:10px;padding:12px 14px;
+  font-family:var(--mono);font-size:11px;color:#ffa8b8;line-height:1.7;margin-top:12px;display:none}
+.err-box.visible{display:block}
+.spin{width:13px;height:13px;border:2px solid rgba(0,0,0,.3);border-top-color:#000;border-radius:50%;animation:spin .7s linear infinite;display:none}
+.spin.visible{display:inline-block}
+.spin-w{width:13px;height:13px;border:2px solid rgba(0,229,255,.2);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;display:none}
+.spin-w.visible{display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Админка (мок) ──────────────────────────────────────── */
+table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:11px}
+th{text-align:left;color:var(--muted);font-weight:400;padding:6px 8px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.08em;font-size:10px}
+td{padding:7px 8px;border-bottom:1px solid rgba(30,30,46,.6)}
+.tag{padding:2px 7px;border-radius:6px;font-size:10px}
+.tag.ok{background:rgba(34,211,160,.12);color:var(--success)}
+.tag.err{background:rgba(255,77,109,.12);color:var(--error)}
+.drop{border:1px dashed var(--border);border-radius:10px;padding:22px;text-align:center;font-family:var(--mono);font-size:11px;color:var(--muted);cursor:pointer}
+.drop:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ── Тетрадь ТЗ ─────────────────────────────────────────── */
+.panel-head{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
+.panel-head h2{font-size:13px;font-weight:800}
+.panel-body{flex:1;overflow:auto;padding:14px;min-height:0}
+.panel-foot{border-top:1px solid var(--border);padding:10px 14px;display:flex;gap:8px;flex-wrap:wrap;background:#0a0a10}
+.field{margin-bottom:10px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+textarea{resize:vertical;min-height:74px;line-height:1.55}
+.ctx{font-family:var(--mono);font-size:10px;color:var(--muted);background:rgba(255,255,255,.02);border:1px solid var(--border);
+  border-radius:8px;padding:8px 10px;margin-bottom:10px;line-height:1.6}
+.ctx b{color:var(--accent);font-weight:400}
+.item{border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--surface)}
+.item-top{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.chip{font-family:var(--mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
+.chip.t-bug{color:var(--error);border-color:rgba(255,77,109,.3)}
+.chip.t-feature{color:var(--success);border-color:rgba(34,211,160,.3)}
+.chip.t-ui{color:var(--violet);border-color:rgba(124,58,237,.4)}
+.chip.t-logic{color:var(--accent);border-color:rgba(0,229,255,.3)}
+.chip.t-text{color:var(--warn);border-color:rgba(245,158,11,.3)}
+.chip.p-high{color:var(--error);border-color:rgba(255,77,109,.3)}
+.item-text{font-size:12px;line-height:1.55;white-space:pre-wrap}
+.item-meta{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:6px}
+.item-acts{display:flex;gap:6px;margin-top:8px}
+.empty{font-family:var(--mono);font-size:11px;color:var(--muted);text-align:center;padding:24px 8px;line-height:1.7}
+.counter{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.trace{font-family:var(--mono);font-size:10px;color:var(--muted);line-height:1.7;max-height:150px;overflow:auto;
+  background:#060608;border:1px solid var(--border);border-radius:8px;padding:10px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--accent);
+  color:var(--accent);font-family:var(--mono);font-size:12px;padding:10px 18px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
+.toast.visible{opacity:1}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="logo">Симулятор <span>video-dwnld</span></div>
+    <div class="top-hint">оффлайн-стенд · всё хранится в браузере · интернет не нужен</div>
+    <div class="top-right">
+      <div class="tabs">
+        <button class="tab active" data-screen="user">Пользователь</button>
+        <button class="tab" data-screen="admin">Админка</button>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="resetSim">Сброс макета</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- ═══ ЛЕВО: макет ═══ -->
+    <div class="stage">
+      <div class="scenario-bar">
+        <div class="f">
+          <div class="lbl">Сценарий ответа сервера</div>
+          <select id="scenario"></select>
+        </div>
+        <div class="f">
+          <div class="lbl">Скорость сети (мок)</div>
+          <select id="speed">
+            <option value="1">Обычная</option>
+            <option value="0.35">Быстрая</option>
+            <option value="3">Медленная</option>
+          </select>
+        </div>
+        <div class="f" style="min-width:auto">
+          <div class="lbl">&nbsp;</div>
+          <button class="btn btn-outline btn-sm" id="noteScreen">✎ Заметка к этому экрану</button>
+        </div>
+        <div class="scenario-desc" id="scenarioDesc"></div>
+      </div>
+
+      <!-- ── Экран пользователя ── -->
+      <div class="screen" id="screen-user">
+        <header>
+          <div class="badge">VIDEO DOWNLOADER</div>
+          <h1>Вставьте ссылку<br>и <em>скачайте видео</em></h1>
+          <p class="subtitle">// Zoom · YouTube · GetCourse · Vimeo · и другие</p>
+        </header>
+
+        <div class="card">
+          <div class="lbl">Ссылка на видео</div>
+          <div class="url-row">
+            <input type="text" id="urlInput" placeholder="https://youtube.com/watch?v=... или zoom.us/rec/...">
+            <button class="btn btn-outline" id="fetchBtn"><span class="spin-w" id="fetchSpin"></span><span id="fetchTxt">Форматы</span></button>
+          </div>
+          <div class="platforms" id="presets"></div>
+
+          <div class="formats-wrap" id="formatsWrap">
+            <div class="video-title" id="videoTitle"></div>
+            <div class="lbl" style="margin-top:4px">Выберите формат</div>
+            <div class="formats-grid" id="formatsGrid"></div>
+          </div>
+
+          <div style="display:flex;gap:10px;margin-top:12px">
+            <button class="btn" id="dlBtn" style="flex:1"><span class="spin" id="dlSpin"></span><span id="dlTxt">⬇ Скачать</span></button>
+            <button class="btn hide" id="cancelBtn" style="background:var(--error);color:#fff">✕ Стоп</button>
+          </div>
+
+          <div class="progress-wrap" id="progressWrap">
+            <div class="progress-label"><span id="progressLabel">Подготовка...</span><span id="progressPct">0%</span></div>
+            <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+          </div>
+          <div class="err-box" id="errBox"></div>
+          <div class="result-links" id="resultLinks"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Лог</div>
+          <div class="log-area" id="logArea"><div class="log-line muted">// Ожидание запроса...</div></div>
+        </div>
+
+        <div class="card">
+          <div class="warn-box">⚠ Скачивайте только тот контент, на который у вас есть права.</div>
+        </div>
+      </div>
+
+      <!-- ── Экран админки ── -->
+      <div class="screen hide" id="screen-admin">
+        <header>
+          <div class="badge">ADMIN</div>
+          <h1>Панель <em>управления</em></h1>
+          <p class="subtitle">// cookies · история · состояние сервисов</p>
+        </header>
+
+        <div class="card">
+          <div class="section-title">Cookies</div>
+          <div class="drop" id="cookieDrop">Перетащите cookies.txt сюда или нажмите, чтобы выбрать</div>
+          <div class="ctx" style="margin-top:10px" id="cookieStatus">Статус: <b>файл не загружен</b></div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Состояние источников</div>
+          <table>
+            <tr><th>Сервис</th><th>Статус</th><th>Последняя проверка</th></tr>
+            <tr><td>Piped</td><td><span class="tag ok">online</span></td><td>минуту назад</td></tr>
+            <tr><td>Invidious</td><td><span class="tag err">timeout</span></td><td>минуту назад</td></tr>
+            <tr><td>yt-dlp (nightly)</td><td><span class="tag ok">2025.08.11</span></td><td>при старте</td></tr>
+            <tr><td>pot-provider</td><td><span class="tag ok">токен свежий</span></td><td>3 минуты назад</td></tr>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="section-title">История скачиваний</div>
+          <table id="historyTable"></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ ПРАВО: тетрадь ТЗ ═══ -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Тетрадь ТЗ</h2>
+        <span class="counter" id="counter">0 пунктов</span>
+      </div>
+      <div class="panel-body">
+        <div class="ctx" id="ctxBox"></div>
+
+        <div class="field">
+          <div class="lbl">Что должно происходить / что изменить</div>
+          <textarea id="noteText" placeholder="Например: если yt-dlp вернул «не робот», не показывать красную ошибку, а сразу предлагать кнопку «Загрузить cookies» и повторить попытку автоматически."></textarea>
+        </div>
+        <div class="row2 field">
+          <div>
+            <div class="lbl">Тип</div>
+            <select id="noteType">
+              <option value="logic">Логика</option>
+              <option value="ui">Интерфейс</option>
+              <option value="feature">Новая фича</option>
+              <option value="bug">Баг</option>
+              <option value="text">Текст/копирайт</option>
+            </select>
+          </div>
+          <div>
+            <div class="lbl">Приоритет</div>
+            <select id="notePrio">
+              <option value="high">Высокий</option>
+              <option value="mid" selected>Средний</option>
+              <option value="low">Низкий</option>
+            </select>
+          </div>
+        </div>
+        <div class="field" style="display:flex;align-items:center;gap:8px">
+          <input type="checkbox" id="attachTrace" checked style="width:auto">
+          <label for="attachTrace" style="font-size:11px;color:var(--muted);font-family:var(--mono)">приложить последние 6 действий</label>
+          <button class="btn btn-sm" id="addNote" style="margin-left:auto">+ Записать</button>
+        </div>
+
+        <div class="section-title" style="margin-top:16px">Журнал действий</div>
+        <div class="trace" id="trace"></div>
+
+        <div class="section-title" style="margin-top:16px">Записано</div>
+        <div id="items"><div class="empty">Пока пусто.<br>Кликайте по макету и записывайте, как должно работать.</div></div>
+      </div>
+      <div class="panel-foot">
+        <button class="btn btn-sm" id="exportMd">⬇ ТЗ в .md</button>
+        <button class="btn btn-outline btn-sm" id="exportJson">⬇ .json</button>
+        <button class="btn btn-outline btn-sm" id="copyAll">⧉ Скопировать</button>
+        <button class="btn btn-ghost btn-sm" id="importJson">Импорт .json</button>
+        <button class="btn btn-ghost btn-sm" id="clearAll">Очистить</button>
+        <input type="file" id="fileIn" accept="application/json" class="hide">
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+/* ══════════════════════════════════════════════════════════
+   Мок-«бэкенд». Реального сервера нет — все ответы отсюда.
+   Правишь сценарий здесь → сразу видно в макете.
+   ══════════════════════════════════════════════════════════ */
+const FORMATS = [
+  {id:'137+140', label:'1080p', ext:'mp4', size:'420 МБ'},
+  {id:'136+140', label:'720p',  ext:'mp4', size:'210 МБ'},
+  {id:'135+140', label:'480p',  ext:'mp4', size:'98 МБ'},
+  {id:'140',     label:'Только звук', ext:'m4a', size:'12 МБ'}
+];
+
+const SCENARIOS = {
+  ok: {
+    name:'✅ Всё хорошо (YouTube через Piped)',
+    desc:'Форматы приходят с первого источника, скачивание доходит до 100%. Базовый счастливый путь.',
+    chain:[['Piped: запрос метаданных...','info'],['Piped: ответ 200, форматов: 4','ok']],
+    formats:{ok:true, title:'Как перестать бояться и полюбить yt-dlp'},
+    download:{ok:true}
+  },
+  fallback: {
+    name:'🔁 Piped упал → Invidious → yt-dlp',
+    desc:'Тройной fallback: первые два источника отваливаются, качает третий. Видно, сколько пользователь ждёт молча.',
+    chain:[['Piped: запрос метаданных...','info'],['Piped: 502 Bad Gateway','warn'],
+           ['Invidious: пробую зеркало...','info'],['Invidious: timeout 10s','warn'],
+           ['yt-dlp: локальный extractor...','info'],['yt-dlp: ок, форматов: 4','ok']],
+    formats:{ok:true, title:'Вебинар 12.08 — запись', delay:4200},
+    download:{ok:true}
+  },
+  bot: {
+    name:'🤖 YouTube: «подтвердите, что вы не робот»',
+    desc:'Классика. Сейчас показывается просто красная ошибка — тут стоит придумать, что видит пользователь.',
+    chain:[['Piped: 429 Too Many Requests','warn'],['yt-dlp: пробую с PO-токеном...','info']],
+    formats:{ok:false, error:'Sign in to confirm you’re not a bot', hint:'Нужны cookies или свежий PO-токен'},
+  },
+  geo: {
+    name:'🌍 Гео-блок',
+    desc:'Источник доступен только из РФ / только из-за рубежа.',
+    chain:[['yt-dlp: определяю доступность...','info']],
+    formats:{ok:false, error:'Video unavailable in your country', hint:'Сервер в Москве — попробуйте другой источник'},
+  },
+  auth: {
+    name:'🔒 GetCourse/Zoom: нужна авторизация',
+    desc:'Приватная запись, нужны cookies из личного кабинета.',
+    chain:[['yt-dlp: 403 Forbidden','err']],
+    formats:{ok:false, error:'HTTP Error 403: Forbidden', hint:'Загрузите cookies.txt в /admin'},
+  },
+  drop: {
+    name:'📉 Обрыв на 47%',
+    desc:'Скачивание падает в середине. Что делать: ретрай, докачка, сообщение?',
+    chain:[['Piped: ответ 200','ok']],
+    formats:{ok:true, title:'Длинный вебинар (2 ч 14 мин)'},
+    download:{ok:false, failAt:47, error:'Connection reset by peer'}
+  },
+  huge: {
+    name:'🐘 Файл 4.2 ГБ',
+    desc:'Большая запись Zoom. Диск, таймауты, ожидание — всё это надо как-то показывать.',
+    chain:[['yt-dlp: размер 4.2 ГБ','warn']],
+    formats:{ok:true, title:'Zoom Meeting 2025-08-14 (4.2 ГБ)', big:true},
+    download:{ok:true, slow:3}
+  },
+  bad: {
+    name:'🚫 Ссылка не поддерживается',
+    desc:'Пользователь вставил что-то не то (страницу курса вместо видео и т.п.).',
+    chain:[['yt-dlp: extractor не найден','err']],
+    formats:{ok:false, error:'Unsupported URL', hint:'Что показать вместо технической ошибки?'},
+  }
+};
+
+const PRESETS = [
+  ['YouTube','https://youtube.com/watch?v=dQw4w9WgXcQ'],
+  ['Zoom','https://us02web.zoom.us/rec/share/aBcD-1234'],
+  ['GetCourse','https://school.getcourse.ru/pl/teach/control/lesson/view?id=8812'],
+  ['Rutube','https://rutube.ru/video/9f2c1a/'],
+  ['Мусор','https://school.getcourse.ru/cms/system/login']
+];
+
+const HISTORY = [
+  ['14:02','youtube.com/watch?v=dQw…','1080p mp4','ok'],
+  ['13:47','us02web.zoom.us/rec/share/…','720p mp4','ok'],
+  ['13:31','rutube.ru/video/9f2c1a/','1080p mp4','ok'],
+  ['12:58','youtube.com/watch?v=xY7…','—','err'],
+  ['12:12','school.getcourse.ru/pl/…','480p mp4','ok']
+];
+
+/* ══════════════════════════════════════════════════════════
+   Состояние
+   ══════════════════════════════════════════════════════════ */
+const S = {
+  screen:'user',
+  state:'idle',           // idle | formats | downloading | done | error
+  scenario:'ok',
+  selectedFormat:null,
+  trace:[],
+  items:[],
+  timer:null
+};
+const $ = id => document.getElementById(id);
+const now = () => new Date().toLocaleTimeString('ru-RU');
+const STATE_RU = {idle:'начальный',formats:'форматы получены',downloading:'идёт скачивание',done:'файл готов',error:'ошибка'};
+
+/* ── Журнал действий: то, из чего потом соберётся ТЗ ── */
+function track(action){
+  S.trace.unshift({t:now(), screen:S.screen, state:S.state, action});
+  S.trace = S.trace.slice(0,60);
+  renderTrace();
+}
+function renderTrace(){
+  $('trace').innerHTML = S.trace.length
+    ? S.trace.slice(0,14).map(e=>`[${e.t}] <span style="color:var(--accent)">${e.screen}</span> · ${esc(e.action)}`).join('<br>')
+    : 'Действий пока не было.';
+  renderCtx();
+}
+function renderCtx(){
+  $('ctxBox').innerHTML = `Экран: <b>${S.screen==='user'?'пользователь':'админка'}</b> · состояние: <b>${STATE_RU[S.state]}</b> · сценарий: <b>${SCENARIOS[S.scenario].name}</b>`;
+}
+const esc = s => String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+/* ── Лог в макете ── */
+function log(msg,type='muted'){
+  const area=$('logArea');
+  const line=document.createElement('div');
+  line.className='log-line '+type;
+  line.textContent=`[${now()}] ${msg}`;
+  area.appendChild(line); area.scrollTop=area.scrollHeight;
+}
+const sp = ms => ms * parseFloat($('speed').value);
+const wait = ms => new Promise(r=>setTimeout(r,sp(ms)));
+
+/* ══════════════════════════════════════════════════════════
+   Поведение макета
+   ══════════════════════════════════════════════════════════ */
+function resetSim(){
+  clearInterval(S.timer);
+  S.state='idle'; S.selectedFormat=null;
+  $('logArea').innerHTML='<div class="log-line muted">// Ожидание запроса...</div>';
+  $('formatsWrap').classList.remove('visible');
+  $('progressWrap').classList.remove('visible');
+  $('resultLinks').classList.remove('visible');
+  $('errBox').classList.remove('visible');
+  $('progressFill').style.width='0%';
+  $('cancelBtn').classList.add('hide');
+  $('dlBtn').disabled=false; $('dlSpin').classList.remove('visible'); $('dlTxt').textContent='⬇ Скачать';
+  renderCtx();
+}
+
+async function getFormats(){
+  const url=$('urlInput').value.trim();
+  track(`нажал «Форматы» (url: ${url||'пусто'})`);
+  if(!url){ log('⚠ Введите ссылку','warn'); return; }
+
+  const sc=SCENARIOS[S.scenario];
+  $('fetchBtn').disabled=true; $('fetchSpin').classList.add('visible'); $('fetchTxt').textContent='Загрузка...';
+  $('errBox').classList.remove('visible'); $('formatsWrap').classList.remove('visible');
+
+  for(const [msg,type] of sc.chain){ log(msg,type); await wait(700); }
+  await wait(sc.formats.delay||600);
+
+  $('fetchBtn').disabled=false; $('fetchSpin').classList.remove('visible'); $('fetchTxt').textContent='Форматы';
+
+  if(!sc.formats.ok){
+    S.state='error'; renderCtx();
+    log('✗ '+sc.formats.error,'err');
+    $('errBox').innerHTML=`✗ ${esc(sc.formats.error)}<br><span style="color:var(--muted)">${esc(sc.formats.hint||'')}</span>`;
+    $('errBox').classList.add('visible');
+    track(`получил ошибку: ${sc.formats.error}`);
+    return;
+  }
+
+  S.state='formats'; renderCtx();
+  $('videoTitle').textContent='🎬 '+sc.formats.title;
+  const grid=$('formatsGrid'); grid.innerHTML='';
+  FORMATS.forEach((f,i)=>{
+    const d=document.createElement('div');
+    d.className='fmt-btn'+(i===0?' selected':'');
+    d.innerHTML=`<div class="fmt-res">${f.label}</div><div class="fmt-ext">${f.ext.toUpperCase()}</div><div class="fmt-size">${sc.formats.big&&i===0?'4.2 ГБ':f.size}</div>`;
+    d.onclick=()=>{
+      document.querySelectorAll('.fmt-btn').forEach(b=>b.classList.remove('selected'));
+      d.classList.add('selected'); S.selectedFormat=f;
+      log(`Выбран формат: ${f.label}`,'ok'); track(`выбрал формат ${f.label} ${f.ext}`);
+    };
+    grid.appendChild(d);
+  });
+  S.selectedFormat=FORMATS[0];
+  $('formatsWrap').classList.add('visible');
+  log('Форматы получены','ok');
+}
+
+async function startDownload(){
+  const sc=SCENARIOS[S.scenario];
+  track(`нажал «Скачать» (${S.selectedFormat?S.selectedFormat.label:'формат не выбран'})`);
+  if(S.state!=='formats' && S.state!=='done'){ log('⚠ Сначала получите форматы','warn'); return; }
+  if(!sc.download){ log('✗ В этом сценарии скачивание недоступно','err'); return; }
+
+  S.state='downloading'; renderCtx();
+  $('resultLinks').classList.remove('visible'); $('errBox').classList.remove('visible');
+  $('dlBtn').disabled=true; $('dlSpin').classList.add('visible'); $('dlTxt').textContent='Загрузка...';
+  $('cancelBtn').classList.remove('hide');
+  $('progressWrap').classList.add('visible');
+  log('Запуск загрузки...','info');
+
+  let pct=0;
+  const step = 100/(28*(sc.download.slow||1));
+  S.timer=setInterval(()=>{
+    pct=Math.min(100, pct+step);
+    $('progressFill').style.width=pct+'%';
+    $('progressPct').textContent=Math.round(pct)+'%';
+    $('progressLabel').textContent = pct<92 ? 'Скачивание видео + звука' : 'ffmpeg: склейка дорожек';
+
+    if(!sc.download.ok && pct>=sc.download.failAt){
+      clearInterval(S.timer);
+      S.state='error'; renderCtx();
+      log('✗ '+sc.download.error,'err');
+      $('errBox').innerHTML=`✗ ${esc(sc.download.error)}<br><span style="color:var(--muted)">Прогресс потерян, скачивание начнётся заново.</span>`;
+      $('errBox').classList.add('visible');
+      finishUi(); track(`скачивание упало на ${sc.download.failAt}%`);
+      return;
+    }
+    if(pct>=100){
+      clearInterval(S.timer);
+      S.state='done'; renderCtx();
+      const f=S.selectedFormat||FORMATS[0];
+      log('✓ Готово','ok');
+      $('resultLinks').innerHTML=`<div class="dl-item"><span class="dl-item-name">${esc(SCENARIOS[S.scenario].formats.title)}.${f.ext}</span><button class="btn btn-sm" style="background:var(--success)">Сохранить</button></div>`;
+      $('resultLinks').classList.add('visible');
+      finishUi(); track('скачивание завершено успешно');
+    }
+  }, 220);
+}
+function finishUi(){
+  $('dlBtn').disabled=false; $('dlSpin').classList.remove('visible'); $('dlTxt').textContent='⬇ Скачать';
+  $('cancelBtn').classList.add('hide');
+}
+function cancelDownload(){
+  clearInterval(S.timer); S.state='formats'; renderCtx();
+  log('Отменено пользователем','warn'); finishUi();
+  $('progressWrap').classList.remove('visible');
+  track('нажал «Стоп»');
+}
+
+/* ══════════════════════════════════════════════════════════
+   Тетрадь ТЗ
+   ══════════════════════════════════════════════════════════ */
+const TYPE_RU={logic:'логика',ui:'интерфейс',feature:'фича',bug:'баг',text:'текст'};
+const PRIO_RU={high:'высокий',mid:'средний',low:'низкий'};
+const LS='vd-sim-spec-v1';
+
+function load(){ try{ S.items=JSON.parse(localStorage.getItem(LS))||[] }catch(e){ S.items=[] } }
+function save(){ try{ localStorage.setItem(LS,JSON.stringify(S.items)) }catch(e){ toast('Не удалось сохранить в браузере') } }
+
+function addNote(){
+  const text=$('noteText').value.trim();
+  if(!text){ toast('Напишите, что должно происходить'); $('noteText').focus(); return; }
+  S.items.unshift({
+    id:'n'+(S.items.length+1)+'-'+Math.round(performance.now()),
+    ts:new Date().toLocaleString('ru-RU'),
+    screen:S.screen, state:S.state, scenario:SCENARIOS[S.scenario].name,
+    type:$('noteType').value, prio:$('notePrio').value, text,
+    trace:$('attachTrace').checked ? S.trace.slice(0,6) : []
+  });
+  $('noteText').value='';
+  save(); renderItems(); toast('Записано');
+}
+
+function renderItems(){
+  $('counter').textContent=S.items.length+' пунктов';
+  if(!S.items.length){
+    $('items').innerHTML='<div class="empty">Пока пусто.<br>Кликайте по макету и записывайте, как должно работать.</div>';
+    return;
+  }
+  $('items').innerHTML=S.items.map(i=>`
+    <div class="item">
+      <div class="item-top">
+        <span class="chip t-${i.type}">${TYPE_RU[i.type]}</span>
+        <span class="chip${i.prio==='high'?' p-high':''}">${PRIO_RU[i.prio]}</span>
+        <span class="chip">${i.screen==='user'?'пользователь':'админка'}</span>
+      </div>
+      <div class="item-text">${esc(i.text)}</div>
+      <div class="item-meta">${esc(i.scenario)} · состояние: ${STATE_RU[i.state]||i.state} · ${i.ts}</div>
+      <div class="item-acts">
+        <button class="btn btn-ghost btn-sm" data-up="${i.id}">↑ выше</button>
+        <button class="btn btn-ghost btn-sm" data-del="${i.id}">удалить</button>
+      </div>
+    </div>`).join('');
+}
+
+/* ── Экспорт: то, что по прилёту отдаёшь Claude Code ── */
+function toMarkdown(){
+  const byType={};
+  S.items.forEach(i=>{ (byType[i.type]=byType[i.type]||[]).push(i) });
+  let md='# ТЗ на доработку video-dwnld\n\n';
+  md+=`Собрано в оффлайн-симуляторе (`+S.items.length+` пунктов), дата выгрузки: `+new Date().toLocaleString('ru-RU')+`.\n\n`;
+  md+='> Как использовать: открыть репозиторий, запустить Claude Code и сказать\n';
+  md+='> «реализуй пункты из этого файла по порядку, начиная с высокого приоритета».\n\n';
+  ['bug','logic','feature','ui','text'].forEach(t=>{
+    if(!byType[t]) return;
+    md+=`## ${TYPE_RU[t][0].toUpperCase()+TYPE_RU[t].slice(1)}\n\n`;
+    byType[t].sort((a,b)=>({high:0,mid:1,low:2}[a.prio]-{high:0,mid:1,low:2}[b.prio]));
+    byType[t].forEach((i,n)=>{
+      md+=`### ${n+1}. [${PRIO_RU[i.prio]}] ${i.text.split('\n')[0].slice(0,80)}\n\n`;
+      md+=i.text+'\n\n';
+      md+=`- Экран: ${i.screen==='user'?'страница пользователя (zoom-downloader.html)':'админка (admin.html)'}\n`;
+      md+=`- Состояние: ${STATE_RU[i.state]||i.state}\n`;
+      md+=`- Сценарий: ${i.scenario}\n`;
+      if(i.trace.length){
+        md+=`- Что делал перед этим:\n`;
+        i.trace.forEach(e=>{ md+=`  - [${e.t}] ${e.action}\n` });
+      }
+      md+='\n';
+    });
+  });
+  return md;
+}
+function download(name,content,mime){
+  const b=new Blob([content],{type:mime});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(b); a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function toast(msg){
+  const t=$('toast'); t.textContent=msg; t.classList.add('visible');
+  setTimeout(()=>t.classList.remove('visible'),1800);
+}
+
+/* ══════════════════════════════════════════════════════════
+   Инициализация
+   ══════════════════════════════════════════════════════════ */
+(function init(){
+  // сценарии
+  $('scenario').innerHTML=Object.entries(SCENARIOS).map(([k,v])=>`<option value="${k}">${v.name}</option>`).join('');
+  $('scenarioDesc').textContent=SCENARIOS.ok.desc;
+  $('scenario').onchange=e=>{
+    S.scenario=e.target.value;
+    $('scenarioDesc').textContent=SCENARIOS[S.scenario].desc;
+    resetSim(); track(`переключил сценарий: ${SCENARIOS[S.scenario].name}`);
+  };
+  $('speed').onchange=e=>track(`скорость сети: ${e.target.selectedOptions[0].text}`);
+
+  // пресеты ссылок
+  $('presets').innerHTML=PRESETS.map(([n,u])=>`<span class="platform" data-url="${u}">${n}</span>`).join('');
+  $('presets').onclick=e=>{
+    const u=e.target.dataset.url; if(!u) return;
+    $('urlInput').value=u; track(`вставил ссылку: ${e.target.textContent}`);
+  };
+
+  // история в админке
+  $('historyTable').innerHTML='<tr><th>Время</th><th>Ссылка</th><th>Формат</th><th>Итог</th></tr>'+
+    HISTORY.map(([t,u,f,s])=>`<tr><td>${t}</td><td>${u}</td><td>${f}</td><td><span class="tag ${s}">${s==='ok'?'готово':'ошибка'}</span></td></tr>`).join('');
+
+  // кнопки макета
+  $('fetchBtn').onclick=getFormats;
+  $('dlBtn').onclick=startDownload;
+  $('cancelBtn').onclick=cancelDownload;
+  $('resetSim').onclick=()=>{ resetSim(); track('сбросил макет') };
+  $('urlInput').addEventListener('change',e=>track(`ввёл ссылку вручную: ${e.target.value.slice(0,60)}`));
+  $('cookieDrop').onclick=()=>{
+    $('cookieStatus').innerHTML='Статус: <b style="color:var(--success)">cookies.txt загружен (мок), 41 запись</b>';
+    track('загрузил cookies.txt в админке');
+  };
+
+  // переключение экранов
+  document.querySelectorAll('.tab').forEach(t=>{
+    t.onclick=()=>{
+      document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+      t.classList.add('active');
+      S.screen=t.dataset.screen;
+      $('screen-user').classList.toggle('hide',S.screen!=='user');
+      $('screen-admin').classList.toggle('hide',S.screen!=='admin');
+      track(`открыл экран: ${t.textContent}`);
+    };
+  });
+
+  // тетрадь
+  $('addNote').onclick=addNote;
+  $('noteScreen').onclick=()=>{ $('noteText').focus(); toast('Пиши заметку — экран и сценарий подставятся сами') };
+  $('noteText').addEventListener('keydown',e=>{ if((e.metaKey||e.ctrlKey)&&e.key==='Enter') addNote() });
+  $('items').onclick=e=>{
+    const del=e.target.dataset.del, up=e.target.dataset.up;
+    if(del){ S.items=S.items.filter(i=>i.id!==del); save(); renderItems() }
+    if(up){ const n=S.items.findIndex(i=>i.id===up);
+      if(n>0){ [S.items[n-1],S.items[n]]=[S.items[n],S.items[n-1]]; save(); renderItems() } }
+  };
+  $('exportMd').onclick=()=>{ if(!S.items.length) return toast('Нечего выгружать');
+    download('TZ-video-dwnld.md',toMarkdown(),'text/markdown'); toast('Файл сохранён в «Загрузки»') };
+  $('exportJson').onclick=()=>{ if(!S.items.length) return toast('Нечего выгружать');
+    download('TZ-video-dwnld.json',JSON.stringify({items:S.items},null,2),'application/json'); toast('Файл сохранён') };
+  $('copyAll').onclick=async()=>{ if(!S.items.length) return toast('Нечего копировать');
+    try{ await navigator.clipboard.writeText(toMarkdown()); toast('ТЗ в буфере — можно вставить в Claude Code') }
+    catch(e){ toast('Буфер недоступен — используйте «⬇ ТЗ в .md»') } };
+  $('importJson').onclick=()=>$('fileIn').click();
+  $('fileIn').onchange=e=>{
+    const f=e.target.files[0]; if(!f) return;
+    const r=new FileReader();
+    r.onload=()=>{ try{ const d=JSON.parse(r.result); S.items=d.items||d; save(); renderItems(); toast('Импортировано') }
+                   catch(err){ toast('Не похоже на файл ТЗ') } };
+    r.readAsText(f);
+  };
+  $('clearAll').onclick=()=>{ if(confirm('Удалить все записи ТЗ?')){ S.items=[]; save(); renderItems() } };
+
+  load(); renderItems(); renderTrace(); renderCtx();
+})();
+</script>
+</body>
+</html>

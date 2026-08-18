@@ -1,0 +1,10 @@
+# Зависимости приложения. Ставятся так:
+#   python3 -m venv .venv && source .venv/bin/activate
+#   pip install -r requirements.txt
+#
+# Оффлайн (в самолёте), если заранее собран wheelhouse:
+#   pip install --no-index --find-links wheelhouse -r requirements.txt
+flask
+flask-cors
+yt-dlp[default]
+bgutil-ytdlp-pot-provider
